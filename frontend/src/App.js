@@ -514,6 +514,405 @@ const TrancheManagement = () => {
   );
 };
 
+// Interest Rate Management Component
+const InterestRateManagement = () => {
+  const [ratePeriods, setRatePeriods] = useState([]);
+  const [tranches, setTranches] = useState([]);
+  const [showForm, setShowForm] = useState(false);
+  const [formData, setFormData] = useState({
+    tranche_id: '',
+    start_date: '',
+    end_date: '',
+    rate_percent: ''
+  });
+
+  // Get tranche_id from URL params if available
+  const urlParams = new URLSearchParams(window.location.search);
+  const trancheIdFromUrl = urlParams.get('tranche_id');
+
+  useEffect(() => {
+    fetchRatePeriods();
+    fetchTranches();
+  }, []);
+
+  const fetchRatePeriods = async () => {
+    try {
+      const url = trancheIdFromUrl ? `${API}/interest-rate-periods?tranche_id=${trancheIdFromUrl}` : `${API}/interest-rate-periods`;
+      const response = await axios.get(url);
+      setRatePeriods(response.data);
+    } catch (error) {
+      console.error('Error fetching rate periods:', error);
+    }
+  };
+
+  const fetchTranches = async () => {
+    try {
+      const response = await axios.get(`${API}/tranches`);
+      setTranches(response.data);
+      // Pre-select tranche if coming from tranche page
+      if (trancheIdFromUrl) {
+        setFormData(prev => ({ ...prev, tranche_id: trancheIdFromUrl }));
+      }
+    } catch (error) {
+      console.error('Error fetching tranches:', error);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const submitData = {
+        ...formData,
+        rate_percent: parseFloat(formData.rate_percent)
+      };
+      if (!submitData.end_date) {
+        delete submitData.end_date;
+      }
+      
+      await axios.post(`${API}/interest-rate-periods`, submitData);
+      setFormData({ tranche_id: trancheIdFromUrl || '', start_date: '', end_date: '', rate_percent: '' });
+      setShowForm(false);
+      fetchRatePeriods();
+    } catch (error) {
+      console.error('Error creating rate period:', error);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+      <div className="container mx-auto px-6 py-8">
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 mb-2">Interest Rate Management</h1>
+            <p className="text-slate-600">Configure interest rates for tranches over time periods</p>
+          </div>
+          <Button onClick={() => setShowForm(!showForm)}>
+            <PlusCircle className="h-4 w-4 mr-2" />
+            New Rate Period
+          </Button>
+        </div>
+
+        {showForm && (
+          <Card className="mb-8 bg-white shadow-sm border-0">
+            <CardHeader>
+              <CardTitle>Create Interest Rate Period</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="tranche_id">Select Tranche</Label>
+                    <select
+                      id="tranche_id"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                      value={formData.tranche_id}
+                      onChange={(e) => setFormData({...formData, tranche_id: e.target.value})}
+                      required
+                    >
+                      <option value="">Select a tranche...</option>
+                      {tranches.map((tranche) => (
+                        <option key={tranche.id} value={tranche.id}>
+                          Tranche: ${tranche.amount.toLocaleString()} - {tranche.disbursement_date}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="rate_percent">Annual Interest Rate (%)</Label>
+                    <Input
+                      id="rate_percent"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      value={formData.rate_percent}
+                      onChange={(e) => setFormData({...formData, rate_percent: e.target.value})}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="start_date">Start Date</Label>
+                    <Input
+                      id="start_date"
+                      type="date"
+                      value={formData.start_date}
+                      onChange={(e) => setFormData({...formData, start_date: e.target.value})}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="end_date">End Date (Optional)</Label>
+                    <Input
+                      id="end_date"
+                      type="date"
+                      value={formData.end_date}
+                      onChange={(e) => setFormData({...formData, end_date: e.target.value})}
+                    />
+                    <small className="text-slate-500">Leave empty for ongoing rate</small>
+                  </div>
+                </div>
+                <div className="flex gap-4">
+                  <Button type="submit">Create Rate Period</Button>
+                  <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="bg-white shadow-sm border-0">
+          <CardHeader>
+            <CardTitle>Interest Rate Periods</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {ratePeriods.length === 0 ? (
+              <div className="text-center py-8">
+                <p className="text-slate-600">No interest rate periods found</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {ratePeriods.map((period) => {
+                  const tranche = tranches.find(t => t.id === period.tranche_id);
+                  return (
+                    <div key={period.id} className="p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="font-semibold text-slate-800 text-lg">
+                            {period.rate_percent}% Annual Rate
+                          </h3>
+                          <p className="text-slate-600">
+                            Tranche: ${tranche ? tranche.amount.toLocaleString() : 'Unknown'}
+                          </p>
+                          <p className="text-slate-600">
+                            Period: {period.start_date} to {period.end_date || 'Ongoing'}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <Badge variant="default">
+                            {period.end_date ? 'Fixed Period' : 'Ongoing'}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+// Interest Calculations Component
+const InterestCalculations = () => {
+  const [calculations, setCalculations] = useState([]);
+  const [tranches, setTranches] = useState([]);
+  const [showCalculateForm, setShowCalculateForm] = useState(false);
+  const [calculateForm, setCalculateForm] = useState({
+    tranche_id: '',
+    from_date: '',
+    to_date: ''
+  });
+  const [isCalculating, setIsCalculating] = useState(false);
+
+  // Get tranche_id from URL params if available
+  const urlParams = new URLSearchParams(window.location.search);
+  const trancheIdFromUrl = urlParams.get('tranche_id');
+
+  useEffect(() => {
+    fetchTranches();
+    if (trancheIdFromUrl) {
+      setCalculateForm(prev => ({ ...prev, tranche_id: trancheIdFromUrl }));
+      fetchCalculations(trancheIdFromUrl);
+    }
+  }, []);
+
+  const fetchCalculations = async (trancheId) => {
+    try {
+      const response = await axios.get(`${API}/interest-calculations/${trancheId}`);
+      setCalculations(response.data);
+    } catch (error) {
+      console.error('Error fetching calculations:', error);
+    }
+  };
+
+  const fetchTranches = async () => {
+    try {
+      const response = await axios.get(`${API}/tranches`);
+      setTranches(response.data);
+    } catch (error) {
+      console.error('Error fetching tranches:', error);
+    }
+  };
+
+  const handleCalculate = async (e) => {
+    e.preventDefault();
+    setIsCalculating(true);
+    try {
+      const response = await axios.post(
+        `${API}/calculate-interest/${calculateForm.tranche_id}?from_date=${calculateForm.from_date}&to_date=${calculateForm.to_date}`
+      );
+      console.log('Calculation result:', response.data);
+      setShowCalculateForm(false);
+      // Refresh calculations
+      fetchCalculations(calculateForm.tranche_id);
+    } catch (error) {
+      console.error('Error calculating interest:', error);
+    } finally {
+      setIsCalculating(false);
+    }
+  };
+
+  const selectedTranche = tranches.find(t => t.id === calculateForm.tranche_id);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+      <div className="container mx-auto px-6 py-8">
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800 mb-2">Interest Calculations</h1>
+            <p className="text-slate-600">Calculate and view ACT/365 daily interest for tranches</p>
+          </div>
+          <Button onClick={() => setShowCalculateForm(!showCalculateForm)}>
+            <TrendingUp className="h-4 w-4 mr-2" />
+            Calculate Interest
+          </Button>
+        </div>
+
+        {showCalculateForm && (
+          <Card className="mb-8 bg-white shadow-sm border-0">
+            <CardHeader>
+              <CardTitle>Calculate Interest (ACT/365)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCalculate} className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <Label htmlFor="calc_tranche_id">Select Tranche</Label>
+                    <select
+                      id="calc_tranche_id"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                      value={calculateForm.tranche_id}
+                      onChange={(e) => setCalculateForm({...calculateForm, tranche_id: e.target.value})}
+                      required
+                    >
+                      <option value="">Select a tranche...</option>
+                      {tranches.map((tranche) => (
+                        <option key={tranche.id} value={tranche.id}>
+                          ${tranche.amount.toLocaleString()} - {tranche.disbursement_date}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="from_date">From Date</Label>
+                    <Input
+                      id="from_date"
+                      type="date"
+                      value={calculateForm.from_date}
+                      onChange={(e) => setCalculateForm({...calculateForm, from_date: e.target.value})}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="to_date">To Date</Label>
+                    <Input
+                      id="to_date"
+                      type="date"
+                      value={calculateForm.to_date}
+                      onChange={(e) => setCalculateForm({...calculateForm, to_date: e.target.value})}
+                      required
+                    />
+                  </div>
+                </div>
+                {selectedTranche && (
+                  <div className="p-4 bg-blue-50 rounded-lg">
+                    <h4 className="font-semibold text-blue-800">Selected Tranche Details:</h4>
+                    <p className="text-blue-700">Amount: ${selectedTranche.amount.toLocaleString()}</p>
+                    <p className="text-blue-700">Disbursed: {selectedTranche.disbursement_date}</p>
+                  </div>
+                )}
+                <div className="flex gap-4">
+                  <Button type="submit" disabled={isCalculating}>
+                    {isCalculating ? 'Calculating...' : 'Calculate Interest'}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setShowCalculateForm(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="bg-white shadow-sm border-0">
+          <CardHeader>
+            <CardTitle>Interest Calculation Results</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {calculations.length === 0 ? (
+              <div className="text-center py-8">
+                <p className="text-slate-600 mb-4">No calculations found</p>
+                <p className="text-sm text-slate-500">
+                  Select a tranche and date range to calculate interest
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                <div className="grid grid-cols-6 gap-4 p-3 bg-slate-100 rounded font-semibold text-sm">
+                  <div>Date</div>
+                  <div>Opening Balance</div>
+                  <div>Rate %</div>
+                  <div>Daily Interest</div>
+                  <div>Closing Balance</div>
+                  <div>Days</div>
+                </div>
+                {calculations.map((calc, index) => (
+                  <div key={calc.id} className={`grid grid-cols-6 gap-4 p-3 text-sm border-b ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                    <div className="font-medium">{calc.calculation_date}</div>
+                    <div>${calc.opening_balance.toFixed(2)}</div>
+                    <div>{calc.rate_percent}%</div>
+                    <div className="text-green-600 font-medium">${calc.interest_amount.toFixed(2)}</div>
+                    <div>${calc.closing_balance.toFixed(2)}</div>
+                    <div>{calc.days}</div>
+                  </div>
+                ))}
+                {calculations.length > 0 && (
+                  <div className="p-4 bg-green-50 rounded-lg mt-4">
+                    <h4 className="font-semibold text-green-800 mb-2">Summary</h4>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                      <div>
+                        <span className="text-green-700">Total Days: </span>
+                        <span className="font-semibold">{calculations.length}</span>
+                      </div>
+                      <div>
+                        <span className="text-green-700">Total Interest: </span>
+                        <span className="font-semibold">
+                          ${calculations.reduce((sum, calc) => sum + calc.interest_amount, 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-green-700">Final Balance: </span>
+                        <span className="font-semibold">
+                          ${calculations[calculations.length - 1]?.closing_balance.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
 // Main App Component
 function App() {
   return (
@@ -536,6 +935,12 @@ function App() {
                 <Link to="/tranches" className="text-slate-600 hover:text-slate-800 transition-colors">
                   Tranches
                 </Link>
+                <Link to="/interest-rates" className="text-slate-600 hover:text-slate-800 transition-colors">
+                  Rates
+                </Link>
+                <Link to="/calculations" className="text-slate-600 hover:text-slate-800 transition-colors">
+                  Calculations
+                </Link>
               </div>
             </div>
           </div>
@@ -545,6 +950,8 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/loans" element={<LoanManagement />} />
           <Route path="/tranches" element={<TrancheManagement />} />
+          <Route path="/interest-rates" element={<InterestRateManagement />} />
+          <Route path="/calculations" element={<InterestCalculations />} />
         </Routes>
       </BrowserRouter>
     </div>
