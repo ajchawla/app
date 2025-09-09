@@ -156,18 +156,37 @@ class LoanCalculatorAPITester:
 
     def test_calculate_interest(self, tranche_id, from_date, to_date):
         """Calculate interest for a tranche"""
-        # Note: The API expects query parameters for dates
-        params = {
-            "from_date": from_date,
-            "to_date": to_date
-        }
-        return self.run_test(
-            f"Calculate Interest for Tranche {tranche_id}",
-            "POST",
-            f"calculate-interest/{tranche_id}",
-            200,
-            params=params
-        )
+        # The API expects dates as query parameters
+        url = f"{self.api_url}/calculate-interest/{tranche_id}?from_date={from_date}&to_date={to_date}"
+        headers = {'Content-Type': 'application/json'}
+        
+        self.tests_run += 1
+        print(f"\n🔍 Testing Calculate Interest for Tranche {tranche_id}...")
+        print(f"   URL: {url}")
+        
+        try:
+            response = requests.post(url, headers=headers)
+            success = response.status_code == 200
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code}")
+                try:
+                    response_data = response.json()
+                    print(f"   Result: {response_data}")
+                    return True, response_data
+                except:
+                    return True, {}
+            else:
+                print(f"❌ Failed - Expected 200, got {response.status_code}")
+                try:
+                    error_detail = response.json()
+                    print(f"   Error: {error_detail}")
+                except:
+                    print(f"   Response: {response.text}")
+                return False, {}
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False, {}
 
     def test_get_interest_calculations(self, tranche_id):
         """Get interest calculations for a tranche"""
